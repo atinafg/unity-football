@@ -1,0 +1,81 @@
+const crypto = require("crypto");
+const { BOT_TOKEN, SUPABASE_URL, SUPABASE_SECRET_KEY, ADMIN_ID } = process.env;
+
+function telegramUser(initData) {
+  const p = new URLSearchParams(initData);
+  const hash = p.get("hash") || "";
+  p.delete("hash");
+  const text = [...p].map(([k, v]) => k + "=" + v).sort().join("\n");
+  const key = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+  const good = crypto.createHmac("sha256", key).update(text).digest("hex");
+  const fresh = Date.now() / 1000 - Number(p.get("auth_date")) < 86400;
+  return good === hash && fresh ? JSON.parse(p.get("user")) : null;
+}
+
+async function db(path, method = "GET", body, prefer) {
+  const r = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
+    method,
+    headers: { apikey: SUPABASE_SECRET_KEY, "Content-Type": "application/json", ...(prefer && { Prefer: prefer }) },
+    body: body && JSON.stringify(body)
+  });
+  const t = await r.text();
+  if (!r.ok) throw new Error(t);
+  return t ? JSON.parse(t) : null;
+}
+
+module.exports = async (req, res) => {
+  try {
+    const b = req.body || {};
+    const user = telegramUser(b.initData || "");
+    if (!user) return res.status(401).json({ error: "Open the app from the Telegram bot." });
+    const me = user.id, admin = String(me) === String(ADMIN_ID), a = b.action;
+    const match = Number(b.match) || 0;
+    const mine = `signups?match_id=eq.${match}&player_id=eq.${me}`;
+
+    if (["create", "format", "cancel", "mark"].includes(a) && !admin)
+      return res.status(403).json({ error: "Admin only." });
+
+    if (a === "profile")
+      await db("players", "POST", { telegram_id: me, name: String(b.name || user.first_name).slice(0, 50),
+        department: String(b.dept || "").slice(0, 60), position: String(b.pos || ""), skill: Number(b.skill) },
+        "resolution=merge-duplicates");
+
+    if (a === "pick") {
+      const [m] = await db(`matches?id=eq.${match}&select=format,status,signups(player_id)`);
+      if (!m || m.status !== "Open") throw new Error("This match is closed.");
+      if (m.format && m.format !== b.pref) throw new Error("The format is already confirmed.");
+      const joined = m.signups.some(s => s.player_id === me);
+      if (!joined && m.signups.length >= (m.format || 15)) throw new Error("This match is full.");
+      if (joined) await db(mine, "PATCH", { preference: b.pref });
+      else await db("signups", "POST", { match_id: match, player_id: me, preference: b.pref });
+    }
+    if (a === "leave") await db(mine, "DELETE");
+    if (a === "create") await db("matches", "POST", { match_date: b.date, time_slot: b.slot, pitch: b.pitch });
+    if (a === "cancel") await db(`matches?id=eq.${match}`, "PATCH", { status: "Cancelled" });
+    if (a === "format") {
+      const joined = await db(`signups?match_id=eq.${match}&select=player_id`);
+      if (joined.length > b.format) throw new Error("Too many players have joined.");
+      await db(`matches?id=eq.${match}`, "PATCH", { format: b.format });
+    }
+    if (a === "mark" && ["paid", "attended"].includes(b.field))
+      await db(`signups?match_id=eq.${match}&player_id=eq.${Number(b.player)}`, "PATCH", { [b.field]: !!b.value });
+    if (a === "chat")
+      await db("messages", "POST", { match_id: match, player_id: me, body: String(b.text).slice(0, 500) });
+
+    const [profile] = await db(`players?telegram_id=eq.${me}`);
+    const rows = await db("matches?select=*,signups(*,players(name,skill)),messages(body,created_at,players(name))&order=match_date&messages.order=created_at");
+    res.json({
+      id: me, admin,
+      me: profile ? { name: profile.name, dept: profile.department, pos: profile.position, skill: profile.skill, done: true }
+                  : { name: user.first_name, dept: "", pos: "Midfielder", skill: 3, done: false },
+      matches: rows.map(m => ({
+        id: m.id, date: m.match_date, slot: m.time_slot, pitch: m.pitch, format: m.format || 0, status: m.status,
+        players: m.signups.map(s => ({ id: s.player_id, n: s.players.name, s: s.players.skill, pref: s.preference,
+          paid: s.paid, here: s.attended, me: s.player_id === me })),
+        chat: m.messages.map(x => x.players.name + ": " + x.body)
+      }))
+    });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+};
