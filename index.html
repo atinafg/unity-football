@@ -2,65 +2,83 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Uni Football</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Unity Football Meetup</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:var(--tg-theme-secondary-bg-color,#f3f7f4);--card:var(--tg-theme-bg-color,#fff);--ink:var(--tg-theme-text-color,#10231a);--mute:var(--tg-theme-hint-color,#66766d);--go:#0b8f5c}
+:root{--bg:#07130e;--card:#10231a;--line:#1f3d2e;--ink:#eefaf3;--mute:#8fab9c;--go:#3ddc84;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;padding:16px 14px 80px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-h1{font-size:22px;margin:0 0 12px}
-.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body{margin:0;padding:16px 14px 90px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+h1{font-size:23px;margin:0 0 14px}h2{font-size:16px;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.hero{background:repeating-linear-gradient(90deg,#0f3522 0 44px,#124029 44px 88px);border-color:#2b6b49}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}
 .mute{color:var(--mute);font-size:13px}
-.bar{height:6px;background:var(--bg);border-radius:6px;margin:10px 0;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--go)}
-button{font:600 14px system-ui;border:0;border-radius:20px;padding:9px 20px;background:var(--go);color:#fff}
-button:disabled{opacity:.4}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:16px}
-nav button.on{color:var(--go)}
+button,input,select{font:inherit;border-radius:12px;padding:10px 14px}
+input,select{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin:4px 0 10px}
+button{border:0;background:var(--go);color:#04210f;font-weight:700}
+button.alt{background:var(--line);color:var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mute);font-size:11px;padding:8px 2px;border-radius:0}
+nav button b{display:block;font-size:20px}nav button.on{color:var(--go)}
+img{width:56px;height:56px;border-radius:50%}
 </style>
 </head>
 <body>
-<h1 id="title"></h1>
-<main id="list"></main>
-<nav><button id="t0" onclick="show(0)">Games</button><button id="t1" onclick="show(1)">My spots</button></nav>
+<main id="app"></main>
+<nav id="nav"></nav>
 <script>
-const tg = window.Telegram && Telegram.WebApp;
-if (tg) { tg.ready(); tg.expand(); }
-// Sample data. Replace with data from your backend.
-const games = [
-  {place:"Field A", when:"Sat, Dec 26, 4:00 PM", size:"6-a-side", price:200, max:12, joined:11},
-  {place:"Field B", when:"Sun, Dec 27, 8:00 AM", size:"5-a-side", price:150, max:10, joined:4},
-  {place:"Field A", when:"Sun, Dec 27, 2:00 PM", size:"6-a-side", price:200, max:12, joined:12}
-];
-let tab = 0;
-function show(t) {
-  tab = t;
-  title.textContent = t ? "My spots" : "Upcoming games";
-  t0.className = t ? "" : "on";
-  t1.className = t ? "on" : "";
-  const items = games.filter(g => !t || g.mine);
-  list.innerHTML = items.map(g => {
-    const left = g.max - g.joined;
-    return `<div class="card">
-      <div class="row"><b>${g.place}</b><span class="mute">${left ? left + (left === 1 ? " spot" : " spots") + " left" : "Full"}</span></div>
-      <div class="mute">${g.when}, ${g.size}</div>
-      <div class="bar"><i style="width:${g.joined / g.max * 100}%"></i></div>
-      <div class="row"><b>${g.price} ETB</b>
-      <button ${g.mine || !left ? "disabled" : ""} onclick="join(${games.indexOf(g)})">${g.mine ? "Waiting for payment" : left ? "Join" : "Full"}</button></div>
-    </div>`;
-  }).join("") || '<p class="mute">No spots yet. Open Games and join one.</p>';
-}
-function join(i) {
-  const g = games[i];
-  const ok = () => { g.mine = true; g.joined++; show(tab); };
-  const msg = `Hold a spot at ${g.place} for ${g.price} ETB?`;
-  if (tg && tg.initData && tg.isVersionAtLeast("6.2")) tg.showConfirm(msg, y => y && ok());
-  else if (confirm(msg)) ok();
-}
-show(0);
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand()}
+const user=(tg&&tg.initDataUnsafe.user)||{first_name:"Guest"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const P=(n,s)=>({n,s});
+let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3},
+matches:[{id:1,date:"2026-12-26",time:"16:00",place:"Sample area",pitch:"Pitch A",max:12,status:"Open",chat:[],
+players:[P("Abel",5),P("Dawit",4),P("Sami",4),P("Yonas",3),P("Hana",3),P("Kebede",2),P("Meron",2)]}]};
+try{db=JSON.parse(localStorage.getItem("ufm"))||db}catch(e){}
+const save=()=>{try{localStorage.setItem("ufm",JSON.stringify(db))}catch(e){}};
+let page="Home",open=null;
+const tabs={Home:"🏠",Meetups:"📅",Create:"➕",Leaderboard:"🏆",Profile:"👤"};
+function go(p,id=null){page=p;open=id;draw();scrollTo(0,0)}
+const match=()=>db.matches.find(m=>m.id===open);
+const card=m=>`<div class="card" onclick="go('Meetups',${m.id})"><div class="row"><b>⚽ ${esc(m.place)}, ${esc(m.pitch)}</b><span class="mute">${m.status}</span></div>
+<div class="mute">📆 ${esc(m.date)} 🕓 ${esc(m.time)}</div><div class="row"><span>${m.players.length}/${m.max} players</span><button>View</button></div></div>`;
+function detail(m){
+const joined=m.players.some(p=>p.me),live=m.status==="Open";
+return `<button class="alt" onclick="go('Meetups')">Back</button><h1>${esc(m.place)}</h1>
+<div class="card">📆 ${esc(m.date)} 🕓 ${esc(m.time)}<br>🥅 ${esc(m.pitch)}<br>Status: ${m.status}
+${live?`<div class="row"><button onclick="toggle()" ${!joined&&m.players.length>=m.max?"disabled":""}>${joined?"Leave match":m.players.length>=m.max?"Full":"Reserve my spot"}</button><button class="alt" onclick="teams()">Make teams</button></div>`:""}</div>
+<h2>Players (${m.players.length}/${m.max})</h2><div class="card">${m.players.map((p,i)=>`<label class="row"><span>${esc(p.n)} <span class="mute">${"★".repeat(p.s)}</span></span><span class="mute">Attended <input type="checkbox" style="width:auto;margin:0" ${p.here?"checked":""} onchange="attend(${i},this.checked)"></span></label>`).join("")||"No players yet."}</div>
+${m.teams?`<h2>Teams</h2>${m.teams.map((t,i)=>`<div class="card"><b>${i?"⚪ White":"🟢 Green"}</b><div>${t.map(esc).join(", ")}</div></div>`).join("")}`:""}
+<h2>Match discussion</h2><div class="card">${m.chat.map(c=>`<p>${esc(c)}</p>`).join("")}<input id="msg" placeholder="Write a message"><button onclick="say()">Send</button></div>
+${live?`<button class="alt" onclick="cancelMatch()">Cancel match</button>`:""}`}
+function toggle(){const m=match(),i=m.players.findIndex(p=>p.me);
+if(i>-1)m.players.splice(i,1);else if(m.players.length<m.max)m.players.push({n:db.me.name,s:+db.me.skill,me:true});
+delete m.teams;save();draw()}
+function teams(){const m=match(),t=[[],[]],sum=[0,0],half=Math.ceil(m.players.length/2);
+[...m.players].sort((a,b)=>b.s-a.s).forEach(p=>{let i=sum[0]<=sum[1]?0:1;if(t[i].length>=half)i=1-i;t[i].push(p.n);sum[i]+=p.s});
+m.teams=t;save();draw()}
+function attend(i,v){match().players[i].here=v;save()}
+function say(){const v=msg.value.trim();if(v){match().chat.push(db.me.name+": "+v);save();draw()}}
+function cancelMatch(){match().status="Cancelled";save();draw()}
+function create(){
+if(!date.value||!time.value||!place.value.trim()||!pitch.value.trim()||!(+max.value>=2)){err.textContent="Fill in every field, with at least 2 players.";return}
+const id=Date.now();db.matches.push({id,date:date.value,time:time.value,place:place.value,pitch:pitch.value,max:+max.value,status:"Open",players:[],chat:[]});save();go("Meetups",id)}
+function profile(){Object.assign(db.me,{name:pn.value.trim()||user.first_name,dept:pd.value,pos:pp.value,skill:+ps.value});
+db.matches.forEach(m=>m.players.forEach(p=>{if(p.me){p.n=db.me.name;p.s=db.me.skill}}));save();draw()}
+const opts=(a,v)=>a.map(x=>`<option ${x==v?"selected":""}>${x}</option>`).join("");
+const views={
+Home:()=>`<div class="card hero"><h1>Unity Football Meetup</h1>Unity University students, find your next game.</div>
+<h2>Announcements</h2><div class="card">📣 Welcome! Create a match or reserve a spot in one.</div><h2>Next matches</h2>${views.list()}`,
+list:()=>db.matches.filter(m=>m.status==="Open").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(card).join("")||'<p class="mute">No open matches. Create one.</p>',
+Meetups:()=>open?detail(match()):`<h1>Meetups</h1>${db.matches.map(card).join("")}`,
+Create:()=>`<h1>Create match</h1><div class="card">Date<input id="date" type="date">Time<input id="time" type="time">Location<input id="place">Pitch<input id="pitch">Maximum players<input id="max" type="number" value="12"><p id="err"></p><button onclick="create()">Create match</button></div>`,
+Leaderboard:()=>`<h1>Leaderboard</h1><p class="mute">Sample stats. Points: goals × 3, assists × 2, matches × 1.</p>${[["Abel",7,3,6],["Dawit",4,6,7],["Sami",5,2,5],["Hana",3,3,6]].map(r=>[...r,r[1]*3+r[2]*2+r[3]]).sort((a,b)=>b[4]-a[4]).map((r,i)=>`<div class="card row"><span>${i+1}. <b>${r[0]}</b><div class="mute">${r[1]} goals, ${r[2]} assists, ${r[3]} matches</div></span><b>${r[4]} pts</b></div>`).join("")}`,
+Profile:()=>`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select><button onclick="profile()">Save profile</button></div>`};
+function draw(){app.innerHTML=views[page]();
+nav.innerHTML=Object.entries(tabs).map(([k,i])=>`<button class="${k===page?"on":""}" onclick="go('${k}')"><b>${i}</b>${k==="Create"?"Create Match":k}</button>`).join("")}
+draw();
 </script>
 </body>
 </html>
