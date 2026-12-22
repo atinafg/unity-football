@@ -35,12 +35,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const PITCH=["Unity University Pitch","Burger & Beyond Pitch"];
 const SLOTS=["12:00–2:00 LT (6–8 AM)","10:00–12:00 LT (4–6 PM)","12:00–2:00 LT (6–8 PM)"];
 const PRICE={12:450,15:350};
-let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3,done:false},
-matches:PITCH.map((p,i)=>({id:i+1,date:"2026-12-26",slot:SLOTS[i+1],pitch:p,format:0,status:"Open",chat:[],players:[]}))};
-let admin=false;
-try{db=JSON.parse(localStorage.getItem("ufm2"))||db}catch(e){}
-const save=()=>{try{localStorage.setItem("ufm2",JSON.stringify(db))}catch(e){}};
-let page="Home",open=null;
+let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3,done:false},matches:[]};
+let admin=false,myId="",page="Home",open=null;
+async function api(action,data={}){
+try{const r=await fetch("/api/app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,initData:tg?tg.initData:"",...data})});
+const j=await r.json();if(!r.ok)throw new Error(j.error);db=j;admin=j.admin;myId=j.id;draw();return true}
+catch(e){alert(e.message);return false}}
 const tabs={Home:"🏠",Meetups:"📅",Create:"➕",Leaderboard:"🏆",Profile:"👤"};
 function go(p,id=null){page=p;open=id;draw();scrollTo(0,0)}
 const match=()=>db.matches.find(m=>m.id===open);
@@ -54,26 +54,20 @@ return `<button class="alt" onclick="go('Meetups')">Back</button><h1>${m.pitch}<
 <div class="card">📆 ${esc(m.date)}<br>🕓 ${m.slot}<br>Status: ${m.status}</div>
 ${live?`<h2>${me?"Your choice":"Choose your option to join"}</h2><div class="row">${choice(12)}${choice(15)}</div>${me?`<button class="alt" onclick="leave()">Leave match</button>`:""}`:""}
 <h2>Players (${m.players.length}/${cap(m)})</h2><div class="card">${m.players.map((p,i)=>`<div class="row"><span>${esc(p.n)} <span class="mute">wants ${p.pref}</span></span><span class="mute">${admin?`Paid <input type="checkbox" style="width:auto;margin:0" ${p.paid?"checked":""} onchange="mark(${i},'paid',this.checked)"> Came <input type="checkbox" style="width:auto;margin:0" ${p.here?"checked":""} onchange="mark(${i},'here',this.checked)">`:p.paid?"Paid":"Not paid"}</span></div>`).join("")||"No players yet."}</div>
-${admin&&live?`<div class="card"><b>Admin</b><div class="row"><button onclick="format(12)">Confirm 12</button><button onclick="format(15)">Confirm 15</button></div><div class="row"><button onclick="teams()">Make teams</button><button class="alt" onclick="cancelMatch()">Cancel match</button></div><p>${m.format?`Price: ${PRICE[m.format]} birr. Collected: ${m.players.filter(p=>p.paid).length*PRICE[m.format]} birr.`:""}</p></div>`:""}
-${m.teams?`<h2>Teams</h2>${m.teams.map((t,i)=>`<div class="card"><b>Team ${i+1}</b><div>${t.map(esc).join(", ")}</div></div>`).join("")}`:""}
+${admin&&live?`<div class="card"><b>Admin</b><div class="row"><button onclick="format(12)">Confirm 12</button><button onclick="format(15)">Confirm 15</button></div><div class="row"><button class="alt" onclick="cancelMatch()">Cancel match</button></div><p>${m.format?`Price: ${PRICE[m.format]} birr. Collected: ${m.players.filter(p=>p.paid).length*PRICE[m.format]} birr.`:""}</p></div>`:""}
+${m.format&&m.players.length?`<h2>Teams</h2>${teams(m).map((t,i)=>`<div class="card"><b>Team ${i+1}</b><div>${t.map(esc).join(", ")}</div></div>`).join("")}`:""}
 <h2>Match discussion</h2><div class="card">${m.chat.map(c=>`<p>${esc(c)}</p>`).join("")}<input id="msg" placeholder="Write a message"><button onclick="say()">Send</button></div>`}
-function pick(n){const m=match();if(!db.me.done){go("Profile");return}
-const p=m.players.find(p=>p.me);
-if(p)p.pref=n;else if(m.players.length<cap(m))m.players.push({n:db.me.name,s:db.me.skill,me:true,pref:n});
-save();draw()}
-function leave(){const m=match();m.players=m.players.filter(p=>!p.me);delete m.teams;save();draw()}
-function format(n){const m=match();if(m.players.length>n){alert("More than "+n+" players have joined.");return}m.format=n;delete m.teams;save();draw()}
-function teams(){const m=match(),k=m.format===15?3:2,t=Array.from({length:k},()=>[]),sum=Array(k).fill(0),size=Math.ceil(m.players.length/k);
-[...m.players].sort((a,b)=>b.s-a.s).forEach(p=>{let i=[...t.keys()].filter(i=>t[i].length<size).sort((a,b)=>sum[a]-sum[b])[0];t[i].push(p.n);sum[i]+=p.s});
-m.teams=t;save();draw()}
-function mark(i,k,v){match().players[i][k]=v;save();draw()}
-function say(){const v=msg.value.trim();if(v){match().chat.push(db.me.name+": "+v);save();draw()}}
-function cancelMatch(){match().status="Cancelled";save();draw()}
-function create(){if(!admin)return;if(!date.value){err.textContent="Choose a date.";return}
-const id=Date.now();db.matches.push({id,date:date.value,slot:slot.value,pitch:PITCH[pitch.selectedIndex],format:0,status:"Open",chat:[],players:[]});save();go("Meetups",id)}
-function login(){if(admin)admin=false;else if(pin.value==="1234")admin=true;else{alert("Wrong PIN");return}draw()}
-function profile(){Object.assign(db.me,{name:pn.value.trim()||user.first_name,dept:pd.value,pos:pp.value,skill:+ps.value,done:true});
-db.matches.forEach(m=>m.players.forEach(p=>{if(p.me){p.n=db.me.name;p.s=db.me.skill}}));save();draw()}
+function pick(n){if(!db.me.done){go("Profile");return}api("pick",{match:open,pref:n})}
+function leave(){api("leave",{match:open})}
+function format(n){api("format",{match:open,format:n})}
+function teams(m){const k=m.format===15?3:2,t=Array.from({length:k},()=>[]),sum=Array(k).fill(0),size=Math.ceil(m.players.length/k);
+[...m.players].sort((a,b)=>b.s-a.s||a.id-b.id).forEach(p=>{let i=[...t.keys()].filter(i=>t[i].length<size).sort((a,b)=>sum[a]-sum[b])[0];t[i].push(p.n);sum[i]+=p.s});return t}
+function mark(i,k,v){api("mark",{match:open,player:match().players[i].id,field:k==="here"?"attended":k,value:v})}
+function say(){const v=msg.value.trim();if(v)api("chat",{match:open,text:v})}
+function cancelMatch(){api("cancel",{match:open})}
+async function create(){if(!date.value){err.textContent="Choose a date.";return}
+if(await api("create",{date:date.value,slot:slot.value,pitch:PITCH[pitch.selectedIndex]}))go("Meetups")}
+function profile(){api("profile",{name:pn.value.trim(),dept:pd.value,pos:pp.value,skill:+ps.value})}
 const opts=(a,v)=>a.map(x=>`<option ${x==v?"selected":""}>${x}</option>`).join("");
 const views={
 Home:()=>`<div class="card hero"><h1>Unity Football Meetup</h1>Unity University students, find your next game.</div>
@@ -82,10 +76,10 @@ list:()=>db.matches.filter(m=>m.status==="Open").sort((a,b)=>(a.date+a.time).loc
 Meetups:()=>open?detail(match()):`<h1>Meetups</h1>${db.matches.map(card).join("")}`,
 Create:()=>`<h1>Create match</h1><div class="card">Date<input id="date" type="date">Time<select id="slot">${opts(SLOTS)}</select>Pitch<select id="pitch">${opts(PITCH)}</select><p id="err"></p><button onclick="create()">Create match</button></div>`,
 Leaderboard:()=>`<h1>Leaderboard</h1><p class="mute">Sample stats. Points: goals × 3, assists × 2, matches × 1.</p>${[["Abel",7,3,6],["Dawit",4,6,7],["Sami",5,2,5],["Hana",3,3,6]].map(r=>[...r,r[1]*3+r[2]*2+r[3]]).sort((a,b)=>b[4]-a[4]).map((r,i)=>`<div class="card row"><span>${i+1}. <b>${r[0]}</b><div class="mute">${r[1]} goals, ${r[2]} assists, ${r[3]} matches</div></span><b>${r[4]} pts</b></div>`).join("")}`,
-Profile:()=>`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select><button onclick="profile()">Save profile</button></div><div class="card"><b>Admin</b>${admin?"":`<input id="pin" type="password" placeholder="Admin PIN">`}<button class="alt" onclick="login()">${admin?"Log out":"Log in"}</button></div>`};
+Profile:()=>`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select><button onclick="profile()">Save profile</button></div><p class="mute">Your Telegram ID: ${myId}</p>`};
 function draw(){app.innerHTML=views[page]();
 nav.innerHTML=Object.entries(tabs).filter(([k])=>k!=="Create"||admin).map(([k,i])=>`<button class="${k===page?"on":""}" onclick="go('${k}')"><b>${i}</b>${k==="Create"?"Create Match":k}</button>`).join("")}
-draw();
+draw();api("load");
 </script>
 </body>
 </html>
