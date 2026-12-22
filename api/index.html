@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Unity Football Meetup</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#07130e;--card:#10231a;--line:#1f3d2e;--ink:#eefaf3;--mute:#8fab9c;--go:#3ddc84;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:16px 14px 90px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+h1{font-size:23px;margin:0 0 14px}h2{font-size:16px;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px}
+.hero{background:repeating-linear-gradient(90deg,#0f3522 0 44px,#124029 44px 88px);border-color:#2b6b49}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0}
+.mute{color:var(--mute);font-size:13px}
+button,input,select{font:inherit;border-radius:12px;padding:10px 14px}
+input,select{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin:4px 0 10px}
+button{border:0;background:var(--go);color:#04210f;font-weight:700}
+button.alt{background:var(--line);color:var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mute);font-size:11px;padding:8px 2px;border-radius:0}
+nav button b{display:block;font-size:20px}nav button.on{color:var(--go)}
+img{width:56px;height:56px;border-radius:50%}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand()}
+const user=(tg&&tg.initDataUnsafe.user)||{first_name:"Guest"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const PITCH=["Unity University Pitch","Burger & Beyond Pitch"];
+const SLOTS=["12:00–2:00 LT (6–8 AM)","10:00–12:00 LT (4–6 PM)","12:00–2:00 LT (6–8 PM)"];
+const PRICE={12:450,15:350};
+let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3,done:false},matches:[]};
+let admin=false,myId="",page="Home",open=null;
+async function api(action,data={}){
+try{const r=await fetch("/api/app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,initData:tg?tg.initData:"",...data})});
+const j=await r.json();if(!r.ok)throw new Error(j.error);db=j;admin=j.admin;myId=j.id;draw();return true}
+catch(e){alert(e.message);return false}}
+const tabs={Home:"🏠",Meetups:"📅",Create:"➕",Leaderboard:"🏆",Profile:"👤"};
+function go(p,id=null){page=p;open=id;draw();scrollTo(0,0)}
+const match=()=>db.matches.find(m=>m.id===open);
+const cap=m=>m.format||15;
+const card=m=>`<div class="card" onclick="go('Meetups',${m.id})"><div class="row"><b>⚽ ${m.pitch}</b><span class="mute">${m.status}</span></div>
+<div class="mute">📆 ${esc(m.date)}<br>🕓 ${m.slot}</div><div class="row"><span>${m.players.length}/${cap(m)} players</span><button>View</button></div></div>`;
+function detail(m){
+const me=m.players.find(p=>p.me),live=m.status==="Open",full=m.players.length>=cap(m);
+const choice=n=>`<button class="${me&&me.pref===n?"":"alt"}" onclick="pick(${n})" ${!me&&full||m.format&&m.format!==n?"disabled":""}>${n} players<br>${PRICE[n]} birr each<br><small>${m.players.filter(p=>p.pref===n).length} chose this</small></button>`;
+return `<button class="alt" onclick="go('Meetups')">Back</button><h1>${m.pitch}</h1>
+<div class="card">📆 ${esc(m.date)}<br>🕓 ${m.slot}<br>Status: ${m.status}</div>
+${live?`<h2>${me?"Your choice":"Choose your option to join"}</h2><div class="row">${choice(12)}${choice(15)}</div>${me?`<button class="alt" onclick="leave()">Leave match</button>`:""}`:""}
+<h2>Players (${m.players.length}/${cap(m)})</h2><div class="card">${m.players.map((p,i)=>`<div class="row"><span>${esc(p.n)} <span class="mute">wants ${p.pref}</span></span><span class="mute">${admin?`Paid <input type="checkbox" style="width:auto;margin:0" ${p.paid?"checked":""} onchange="mark(${i},'paid',this.checked)"> Came <input type="checkbox" style="width:auto;margin:0" ${p.here?"checked":""} onchange="mark(${i},'here',this.checked)">`:p.paid?"Paid":"Not paid"}</span></div>`).join("")||"No players yet."}</div>
+${admin&&live?`<div class="card"><b>Admin</b><div class="row"><button onclick="format(12)">Confirm 12</button><button onclick="format(15)">Confirm 15</button></div><div class="row"><button class="alt" onclick="cancelMatch()">Cancel match</button></div><p>${m.format?`Price: ${PRICE[m.format]} birr. Collected: ${m.players.filter(p=>p.paid).length*PRICE[m.format]} birr.`:""}</p></div>`:""}
+${m.format&&m.players.length?`<h2>Teams</h2>${teams(m).map((t,i)=>`<div class="card"><b>Team ${i+1}</b><div>${t.map(esc).join(", ")}</div></div>`).join("")}`:""}
+<h2>Match discussion</h2><div class="card">${m.chat.map(c=>`<p>${esc(c)}</p>`).join("")}<input id="msg" placeholder="Write a message"><button onclick="say()">Send</button></div>`}
+function pick(n){if(!db.me.done){go("Profile");return}api("pick",{match:open,pref:n})}
+function leave(){api("leave",{match:open})}
+function format(n){api("format",{match:open,format:n})}
+function teams(m){const k=m.format===15?3:2,t=Array.from({length:k},()=>[]),sum=Array(k).fill(0),size=Math.ceil(m.players.length/k);
+[...m.players].sort((a,b)=>b.s-a.s||a.id-b.id).forEach(p=>{let i=[...t.keys()].filter(i=>t[i].length<size).sort((a,b)=>sum[a]-sum[b])[0];t[i].push(p.n);sum[i]+=p.s});return t}
+function mark(i,k,v){api("mark",{match:open,player:match().players[i].id,field:k==="here"?"attended":k,value:v})}
+function say(){const v=msg.value.trim();if(v)api("chat",{match:open,text:v})}
+function cancelMatch(){api("cancel",{match:open})}
+async function create(){if(!date.value){err.textContent="Choose a date.";return}
+if(await api("create",{date:date.value,slot:slot.value,pitch:PITCH[pitch.selectedIndex]}))go("Meetups")}
+function profile(){api("profile",{name:pn.value.trim(),dept:pd.value,pos:pp.value,skill:+ps.value})}
+const opts=(a,v)=>a.map(x=>`<option ${x==v?"selected":""}>${x}</option>`).join("");
+const views={
+Home:()=>`<div class="card hero"><h1>Unity Football Meetup</h1>Unity University students, find your next game.</div>
+<h2>Announcements</h2><div class="card">📣 Welcome! Create your profile, then reserve a spot.</div><h2>Next matches</h2>${views.list()}`,
+list:()=>db.matches.filter(m=>m.status==="Open").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(card).join("")||'<p class="mute">No open matches yet.</p>',
+Meetups:()=>open?detail(match()):`<h1>Meetups</h1>${db.matches.map(card).join("")}`,
+Create:()=>`<h1>Create match</h1><div class="card">Date<input id="date" type="date">Time<select id="slot">${opts(SLOTS)}</select>Pitch<select id="pitch">${opts(PITCH)}</select><p id="err"></p><button onclick="create()">Create match</button></div>`,
+Leaderboard:()=>`<h1>Leaderboard</h1><p class="mute">Sample stats. Points: goals × 3, assists × 2, matches × 1.</p>${[["Abel",7,3,6],["Dawit",4,6,7],["Sami",5,2,5],["Hana",3,3,6]].map(r=>[...r,r[1]*3+r[2]*2+r[3]]).sort((a,b)=>b[4]-a[4]).map((r,i)=>`<div class="card row"><span>${i+1}. <b>${r[0]}</b><div class="mute">${r[1]} goals, ${r[2]} assists, ${r[3]} matches</div></span><b>${r[4]} pts</b></div>`).join("")}`,
+Profile:()=>`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select><button onclick="profile()">Save profile</button></div><p class="mute">Your Telegram ID: ${myId}</p>`};
+function draw(){app.innerHTML=views[page]();
+nav.innerHTML=Object.entries(tabs).filter(([k])=>k!=="Create"||admin).map(([k,i])=>`<button class="${k===page?"on":""}" onclick="go('${k}')"><b>${i}</b>${k==="Create"?"Create Match":k}</button>`).join("")}
+draw();api("load");
+</script>
+</body>
+</html>
