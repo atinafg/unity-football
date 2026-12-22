@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uni Football</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-secondary-bg-color,#f3f7f4);--card:var(--tg-theme-bg-color,#fff);--ink:var(--tg-theme-text-color,#10231a);--mute:var(--tg-theme-hint-color,#66766d);--go:#0b8f5c}
+*{box-sizing:border-box}
+body{margin:0;padding:16px 14px 80px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+h1{font-size:22px;margin:0 0 12px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mute{color:var(--mute);font-size:13px}
+.bar{height:6px;background:var(--bg);border-radius:6px;margin:10px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--go)}
+button{font:600 14px system-ui;border:0;border-radius:20px;padding:9px 20px;background:var(--go);color:#fff}
+button:disabled{opacity:.4}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:16px}
+nav button.on{color:var(--go)}
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<main id="list"></main>
+<nav><button id="t0" onclick="show(0)">Games</button><button id="t1" onclick="show(1)">My spots</button></nav>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+// Sample data. Replace with data from your backend.
+const games = [
+  {place:"Field A", when:"Sat, Dec 26, 4:00 PM", size:"6-a-side", price:200, max:12, joined:11},
+  {place:"Field B", when:"Sun, Dec 27, 8:00 AM", size:"5-a-side", price:150, max:10, joined:4},
+  {place:"Field A", when:"Sun, Dec 27, 2:00 PM", size:"6-a-side", price:200, max:12, joined:12}
+];
+let tab = 0;
+function show(t) {
+  tab = t;
+  title.textContent = t ? "My spots" : "Upcoming games";
+  t0.className = t ? "" : "on";
+  t1.className = t ? "on" : "";
+  const items = games.filter(g => !t || g.mine);
+  list.innerHTML = items.map(g => {
+    const left = g.max - g.joined;
+    return `<div class="card">
+      <div class="row"><b>${g.place}</b><span class="mute">${left ? left + (left === 1 ? " spot" : " spots") + " left" : "Full"}</span></div>
+      <div class="mute">${g.when}, ${g.size}</div>
+      <div class="bar"><i style="width:${g.joined / g.max * 100}%"></i></div>
+      <div class="row"><b>${g.price} ETB</b>
+      <button ${g.mine || !left ? "disabled" : ""} onclick="join(${games.indexOf(g)})">${g.mine ? "Waiting for payment" : left ? "Join" : "Full"}</button></div>
+    </div>`;
+  }).join("") || '<p class="mute">No spots yet. Open Games and join one.</p>';
+}
+function join(i) {
+  const g = games[i];
+  const ok = () => { g.mine = true; g.joined++; show(tab); };
+  const msg = `Hold a spot at ${g.place} for ${g.price} ETB?`;
+  if (tg && tg.initData && tg.isVersionAtLeast("6.2")) tg.showConfirm(msg, y => y && ok());
+  else if (confirm(msg)) ok();
+}
+show(0);
+</script>
+</body>
+</html>
