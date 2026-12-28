@@ -35,6 +35,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const PITCH=["Unity University Pitch","Burger & Beyond Pitch"];
 const SLOTS=["12:00–2:00 LT (6–8 AM)","10:00–12:00 LT (4–6 PM)","12:00–2:00 LT (6–8 PM)"];
 const PRICE={12:450,15:350};
+const TELEBIRR="";
 let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3,done:false},matches:[]};
 let admin=false,myId="",page="Home",open=null;
 async function api(action,data={}){
@@ -53,16 +54,25 @@ const choice=n=>`<button class="${me&&me.pref===n?"":"alt"}" onclick="pick(${n})
 return `<button class="alt" onclick="go('Meetups')">Back</button><h1>${m.pitch}</h1>
 <div class="card">📆 ${esc(m.date)}<br>🕓 ${m.slot}<br>Status: ${m.status}</div>
 ${live?`<h2>${me?"Your choice":"Choose your option to join"}</h2><div class="row">${choice(12)}${choice(15)}</div>${me?`<button class="alt" onclick="leave()">Leave match</button>`:""}`:""}
+${me&&!admin&&live?`<div class="card"><b>Payment</b><p>${me.paid?"✅ Approved. Your spot is paid.":!m.format?"Wait until the admin confirms 12 or 15 players, then pay.":me.sent?"⏳ Screenshot sent. Waiting for approval.":`Pay ${PRICE[m.format]} birr by Telebirr ${TELEBIRR?"to "+TELEBIRR:"to the admin"}, then send the screenshot.`}</p>${m.format&&!me.paid?`<input type="file" accept="image/*" onchange="upload(this.files[0])">`:""}</div>`:""}
+${admin&&m.players.some(p=>p.sent&&!p.paid)?`<h2>Payments to approve</h2>${m.players.map((p,i)=>p.sent&&!p.paid?`<div class="card"><b>${esc(p.n)}</b><div class="row"><button class="alt" onclick="see(${i})">View</button><button onclick="mark(${i},'paid',true)">Approve</button><button class="alt" onclick="reject(${i})">Reject</button></div><div id="shot${i}"></div></div>`:"").join("")}`:""}
 <h2>Players (${m.players.length}/${cap(m)})</h2><div class="card">${m.players.map((p,i)=>`<div class="row"><span>${esc(p.n)} <span class="mute">wants ${p.pref}</span></span><span class="mute">${admin?`Paid <input type="checkbox" style="width:auto;margin:0" ${p.paid?"checked":""} onchange="mark(${i},'paid',this.checked)"> Came <input type="checkbox" style="width:auto;margin:0" ${p.here?"checked":""} onchange="mark(${i},'here',this.checked)">`:p.paid?"Paid":"Not paid"}</span></div>`).join("")||"No players yet."}</div>
 ${admin&&live?`<div class="card"><b>Admin</b><div class="row"><button onclick="format(12)">Confirm 12</button><button onclick="format(15)">Confirm 15</button></div><div class="row"><button class="alt" onclick="cancelMatch()">Cancel match</button></div><p>${m.format?`Price: ${PRICE[m.format]} birr. Collected: ${m.players.filter(p=>p.paid).length*PRICE[m.format]} birr.`:""}</p></div>`:""}
 ${m.format&&m.players.length?`<h2>Teams</h2>${teams(m).map((t,i)=>`<div class="card"><b>Team ${i+1}</b><div>${t.map(esc).join(", ")}</div></div>`).join("")}`:""}
-<h2>Match discussion</h2><div class="card">${m.chat.map(c=>`<p>${esc(c)}</p>`).join("")}<input id="msg" placeholder="Write a message"><button onclick="say()">Send</button></div>`}
+<h2>${admin?"Messages from players":"Contact the admin"}</h2><div class="card">${m.chat.map(c=>`<p>${esc(c)}</p>`).join("")}${admin?"<p class=\"mute\">Reply to players in Telegram.</p>":`<p class="mute">Only the admin can see your message.</p><input id="msg" placeholder="Write to the admin"><button onclick="say()">Send</button>`}</div>`}
 function pick(n){if(!db.me.done){go("Profile");return}api("pick",{match:open,pref:n})}
 function leave(){api("leave",{match:open})}
 function format(n){api("format",{match:open,format:n})}
 function teams(m){const k=m.format===15?3:2,t=Array.from({length:k},()=>[]),sum=Array(k).fill(0),size=Math.ceil(m.players.length/k);
 [...m.players].sort((a,b)=>b.s-a.s||a.id-b.id).forEach(p=>{let i=[...t.keys()].filter(i=>t[i].length<size).sort((a,b)=>sum[a]-sum[b])[0];t[i].push(p.n);sum[i]+=p.s});return t}
 function mark(i,k,v){api("mark",{match:open,player:match().players[i].id,field:k==="here"?"attended":k,value:v})}
+function upload(f){if(!f)return;const id=open,im=new Image();
+im.onload=()=>{const k=Math.min(1,1100/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);api("upload",{match:id,image:c.toDataURL("image/jpeg",.7)})};
+im.onerror=()=>alert("Choose an image file.");im.src=URL.createObjectURL(f)}
+async function see(i){const r=await fetch("/api/app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"receipt",initData:tg.initData,match:open,player:match().players[i].id})});
+const j=await r.json();if(!j.image){alert(j.error||"No screenshot.");return}
+const im=new Image();im.src=j.image;im.style.cssText="width:100%;height:auto;border-radius:12px";document.getElementById("shot"+i).replaceChildren(im)}
+function reject(i){api("reject",{match:open,player:match().players[i].id})}
 function say(){const v=msg.value.trim();if(v)api("chat",{match:open,text:v})}
 function cancelMatch(){api("cancel",{match:open})}
 async function create(){if(!date.value){err.textContent="Choose a date.";return}
