@@ -37,10 +37,10 @@ const SLOTS=["12:00–2:00 LT (6–8 AM)","10:00–12:00 LT (4–6 PM)","12:00�
 const PRICE={12:450,15:350};
 const TELEBIRR="";
 let db={me:{name:user.first_name,dept:"",pos:"Midfielder",skill:3,done:false},matches:[]};
-let admin=false,myId="",page="Home",open=null;
+let pass="",locked=false,admin=false,myId="",page="Home",open=null;
 async function api(action,data={}){
-try{const r=await fetch("/api/app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,initData:tg?tg.initData:"",...data})});
-const j=await r.json();if(!r.ok)throw new Error(j.error);db=j;admin=j.admin;myId=j.id;draw();if(admin&&!db.me.done)return api("profile",{name:user.username?"@"+user.username:user.first_name,dept:"",pos:"",skill:3});return true}
+try{const r=await fetch("/api/app",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,initData:tg?tg.initData:"",password:pass,...data})});
+const j=await r.json();if(!r.ok)throw new Error(j.error);if(j.locked){locked=true;draw();return true}locked=false;db=j;admin=j.admin;myId=j.id;draw();if(admin&&!db.me.done)return api("profile",{name:user.username?"@"+user.username:user.first_name,dept:"",pos:"",skill:3});return true}
 catch(e){alert(e.message);return false}}
 const tabs={Home:"🏠",Meetups:"📅",Create:"➕",Profile:"👤"};
 function go(p,id=null){page=p;open=id;draw();scrollTo(0,0)}
@@ -77,7 +77,10 @@ function say(){const v=msg.value.trim();if(v)api("chat",{match:open,text:v})}
 function cancelMatch(){api("cancel",{match:open})}
 async function create(){if(!date.value){err.textContent="Choose a date.";return}
 if(await api("create",{date:date.value,slot:slot.value,pitch:PITCH[pitch.selectedIndex]}))go("Meetups")}
-function profile(){api("profile",{name:pn.value.trim(),dept:pd.value,pos:pp.value,skill:+ps.value})}
+async function profile(){const data={name:pn.value.trim(),dept:pd.value,pos:pp.value,skill:+ps.value};
+if(!db.me.done){if(pw1.value.length<4||pw1.value!==pw2.value){alert("Type the same password twice, at least 4 characters.");return}pass=pw1.value}
+const first=!db.me.done;if(await api("profile",data))alert("Profile saved.");else if(first)pass=""}
+async function unlock(){pass=lock.value;if(!pass||!await api("load"))pass=""}
 const opts=(a,v)=>a.map(x=>`<option ${x==v?"selected":""}>${x}</option>`).join("");
 const views={
 Home:()=>`<div class="card hero"><h1>Unity Football Meetup</h1>Unity University students, find your next game.</div>
@@ -85,8 +88,9 @@ Home:()=>`<div class="card hero"><h1>Unity Football Meetup</h1>Unity University 
 list:()=>db.matches.filter(m=>m.status==="Open").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)).map(card).join("")||'<p class="mute">No open matches yet.</p>',
 Meetups:()=>open?detail(match()):`<h1>Meetups</h1>${db.matches.map(card).join("")}`,
 Create:()=>`<h1>Create match</h1><div class="card">Date<input id="date" type="date">Time<select id="slot">${opts(SLOTS)}</select>Pitch<select id="pitch">${opts(PITCH)}</select><p id="err"></p><button onclick="create()">Create match</button></div>`,
-Profile:()=>admin?`<h1>Admin</h1><div class="card"><b>${esc(user.username?"@"+user.username:user.first_name)}</b><div class="mute">You manage all matches.</div></div>`:`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select><button onclick="profile()">Save profile</button></div><p class="mute">Your Telegram ID: ${myId}</p>`};
-function draw(){app.innerHTML=views[page]();
+Profile:()=>admin?`<h1>Admin</h1><div class="card"><b>${esc(user.username?"@"+user.username:user.first_name)}</b><div class="mute">You manage all matches.</div></div>`:`<h1>Profile</h1><div class="card">${user.photo_url?`<img src="${esc(user.photo_url)}" alt="">`:"👤"}<br>Name<input id="pn" value="${esc(db.me.name)}">Department<input id="pd" value="${esc(db.me.dept)}">Position<select id="pp">${opts(["Goalkeeper","Defender","Midfielder","Forward"],db.me.pos)}</select>Skill (1 to 5)<select id="ps">${opts([1,2,3,4,5],db.me.skill)}</select>${db.me.done?"":`Create password<input id="pw1" type="password">Repeat password<input id="pw2" type="password">`}<button onclick="profile()">${db.me.done?"Save profile":"Create password and save profile"}</button></div><p class="mute">Your Telegram ID: ${myId}</p>`};
+function draw(){if(locked){app.innerHTML=`<h1>Log in</h1><div class="card">Password<input id="lock" type="password"><button onclick="unlock()">Log in</button><p class="mute">Forgot it? Ask the admin to reset it.</p></div>`;nav.innerHTML="";return}
+app.innerHTML=views[page]();
 nav.innerHTML=Object.entries(tabs).filter(([k])=>k!=="Create"||admin).map(([k,i])=>`<button class="${k===page?"on":""}" onclick="go('${k}')"><b>${i}</b>${k==="Create"?"Create Match":k}</button>`).join("")}
 draw();api("load");
 </script>
